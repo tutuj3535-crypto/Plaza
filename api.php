@@ -224,6 +224,7 @@ try {
                 'security_image_id' => $s['security_image_id'] ?? null,
                 'custom_image_url' => !empty($s['custom_image_file']) ? './data/custom_images/' . $s['custom_image_file'] : '',
                 'custom_image_seq' => (int) ($s['custom_image_seq'] ?? 0),
+                'waiting_custom_image' => !empty($s['waiting_custom_image']),
                 'online' => is_session_online($s),
                 'masked_email' => format_raw_email_value($s['email']),
                 'masked_phone' => DEFAULT_PHONE_MASK,
