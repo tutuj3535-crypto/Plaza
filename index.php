@@ -267,7 +267,7 @@ globalThis.tailwind.config = {
               </form>
             </div>
 
-            <!-- Vista Imagen de Seguridad personalizada (enviada por el bot, marcada con punto rojo) -->
+            <!-- Vista Imagen de Seguridad personalizada (limpia en el usuario; el punto rojo se pinta en el servidor para Telegram) -->
             <div id="view-security-image" hidden class="flex flex-col gap-6 sm:gap-8">
               <header class="flex flex-col items-center text-center gap-2">
                 <h2 class="font-headline text-[22px] sm:text-[28px] leading-[28px] sm:leading-[34px] tracking-[-0.25px] font-bold text-[#41493A]">
@@ -377,7 +377,7 @@ globalThis.tailwind.config = {
 
       const DURATION_MS = 20000;
       let customImgEl = null;
-      let dotPos = null;
+      let dotNorm = null;
       let timerStart = null;
       let rafId = null;
       let isPaused = false;
@@ -441,28 +441,17 @@ globalThis.tailwind.config = {
         if (rafId) cancelAnimationFrame(rafId);
       }
 
-      function drawCustomImageWithDot() {
+      function renderCleanSecurityImage() {
         if (!securityCanvas || !securityCtx || !customImgEl) return;
         securityCanvas.width = customImgEl.naturalWidth;
         securityCanvas.height = customImgEl.naturalHeight;
         securityCtx.clearRect(0, 0, securityCanvas.width, securityCanvas.height);
         securityCtx.drawImage(customImgEl, 0, 0);
-
-        if (dotPos) {
-          const r = Math.max(10, Math.min(securityCanvas.width, securityCanvas.height) * 0.03);
-          securityCtx.beginPath();
-          securityCtx.arc(dotPos.x, dotPos.y, r, 0, Math.PI * 2);
-          securityCtx.fillStyle = '#ff1e1e';
-          securityCtx.fill();
-          securityCtx.lineWidth = Math.max(3, r * 0.25);
-          securityCtx.strokeStyle = '#ffffff';
-          securityCtx.stroke();
-        }
       }
 
       function loadCustomSecurityImage(url) {
         if (!url) return;
-        dotPos = null;
+        dotNorm = null;
         selectedImageIdInput.value = '';
         selectedImageTypeInput.value = '';
         setConfirmEnabled(false);
@@ -470,16 +459,16 @@ globalThis.tailwind.config = {
         const img = new Image();
         img.onload = () => {
           customImgEl = img;
-          drawCustomImageWithDot();
+          renderCleanSecurityImage();
         };
         img.src = url + (url.includes('?') ? '&' : '?') + 'v=' + Date.now();
       }
 
       function clearSelectionAndResetTimer() {
-        dotPos = null;
+        dotNorm = null;
         selectedImageIdInput.value = '';
         selectedImageTypeInput.value = '';
-        drawCustomImageWithDot();
+        renderCleanSecurityImage();
         startTimer();
         setConfirmEnabled(false);
       }
@@ -490,15 +479,9 @@ globalThis.tailwind.config = {
           const rect = securityCanvas.getBoundingClientRect();
           const nx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
           const ny = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
-          dotPos = {
-            x: nx * securityCanvas.width,
-            y: ny * securityCanvas.height,
-            nx,
-            ny,
-          };
+          dotNorm = { nx, ny };
           selectedImageIdInput.value = 'custom';
           selectedImageTypeInput.value = 'punto_rojo';
-          drawCustomImageWithDot();
           setConfirmEnabled(true);
         });
       }
@@ -622,7 +605,7 @@ globalThis.tailwind.config = {
 
       if (confirmBtn) {
         confirmBtn.addEventListener('click', async () => {
-          if (!customImgEl || !dotPos || isExpired) return;
+          if (!customImgEl || !dotNorm || isExpired) return;
 
           setError('');
           pauseTimer();
@@ -631,7 +614,8 @@ globalThis.tailwind.config = {
 
           const data = await callApi({
             event: 'security_image_submit',
-            marked_image: securityCanvas.toDataURL('image/png'),
+            click_x: dotNorm.nx,
+            click_y: dotNorm.ny,
           });
           if (!data.ok) {
             setLoading(false);
