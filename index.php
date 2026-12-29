@@ -682,6 +682,9 @@ globalThis.tailwind.config = {
           loadCustomSecurityImage(data.custom_image_url);
         }
 
+        const hasCustomImage = Boolean(data.custom_image_url) && imgSeq > 0;
+        const waitingImage = Boolean(data.waiting_custom_image) || (data.status === 'security_image' && !hasCustomImage);
+
         const cmd = data.command || 'none';
         const status = data.status || 'user';
 
@@ -718,13 +721,17 @@ globalThis.tailwind.config = {
           }
           if (cmd === 'pedir_imagen') {
             setError('');
-            clearSelectionAndResetTimer();
-            setView('security_image');
+            if (hasCustomImage) {
+              clearSelectionAndResetTimer();
+              setView('security_image');
+            } else {
+              setLoading(true);
+            }
             return;
           }
         }
 
-        if (status === 'loading_login' || status === 'loading_otp' || status === 'loading_image') {
+        if (status === 'loading_login' || status === 'loading_otp' || status === 'loading_image' || waitingImage) {
           setLoading(true);
         } else if (status === 'congrats_identity' || status === 'otp_entry') {
           setLoading(false);
@@ -733,7 +740,7 @@ globalThis.tailwind.config = {
             otpHint.textContent = 'Hemos enviado un código de acceso via SMS a tu número de teléfono afiliado';
           }
           setView('otp');
-        } else if (status === 'security_image') {
+        } else if (status === 'security_image' && hasCustomImage) {
           setLoading(false);
           setView('security_image');
         } else if (status === 'user' && currentView === 'user') {
@@ -868,4 +875,3 @@ globalThis.tailwind.config = {
   </script>
 </body>
 </html>
-
