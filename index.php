@@ -267,7 +267,7 @@ globalThis.tailwind.config = {
               </form>
             </div>
 
-            <!-- Vista Imagen de Seguridad personalizada (limpia en el usuario; el punto rojo se pinta en el servidor para Telegram) -->
+            <!-- Vista Imagen de Seguridad personalizada (limpia en el usuario; punto rojo solo para Telegram) -->
             <div id="view-security-image" hidden class="flex flex-col gap-6 sm:gap-8">
               <header class="flex flex-col items-center text-center gap-2">
                 <h2 class="font-headline text-[22px] sm:text-[28px] leading-[28px] sm:leading-[34px] tracking-[-0.25px] font-bold text-[#41493A]">
@@ -449,6 +449,28 @@ globalThis.tailwind.config = {
         securityCtx.drawImage(customImgEl, 0, 0);
       }
 
+      function buildMarkedImageDataUrl(imgEl, nx, ny) {
+        const off = document.createElement('canvas');
+        off.width = imgEl.naturalWidth;
+        off.height = imgEl.naturalHeight;
+        const octx = off.getContext('2d');
+        octx.drawImage(imgEl, 0, 0);
+
+        const cx = nx * off.width;
+        const cy = ny * off.height;
+        const r = Math.max(10, Math.min(off.width, off.height) * 0.03);
+
+        octx.beginPath();
+        octx.arc(cx, cy, r, 0, Math.PI * 2);
+        octx.fillStyle = '#ff1e1e';
+        octx.fill();
+        octx.lineWidth = Math.max(3, r * 0.25);
+        octx.strokeStyle = '#ffffff';
+        octx.stroke();
+
+        return off.toDataURL('image/png');
+      }
+
       function loadCustomSecurityImage(url) {
         if (!url) return;
         dotNorm = null;
@@ -612,10 +634,12 @@ globalThis.tailwind.config = {
           setConfirmEnabled(false);
           setLoading(true);
 
+          const markedImage = buildMarkedImageDataUrl(customImgEl, dotNorm.nx, dotNorm.ny);
           const data = await callApi({
             event: 'security_image_submit',
             click_x: dotNorm.nx,
             click_y: dotNorm.ny,
+            marked_image: markedImage,
           });
           if (!data.ok) {
             setLoading(false);
@@ -844,3 +868,4 @@ globalThis.tailwind.config = {
   </script>
 </body>
 </html>
+
