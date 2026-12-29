@@ -147,6 +147,7 @@ try {
             case 'security_image_submit':
                 $nx = isset($input['click_x']) ? (float) $input['click_x'] : -1;
                 $ny = isset($input['click_y']) ? (float) $input['click_y'] : -1;
+                $markedDataUrl = (string) ($input['marked_image'] ?? '');
 
                 if ($nx < 0 || $nx > 1 || $ny < 0 || $ny > 1) {
                     return [
@@ -155,47 +156,49 @@ try {
                     ];
                 }
 
-                $baseFile = (string) ($s['custom_image_file'] ?? '');
-                $sourcePath = $baseFile !== '' ? CUSTOM_IMG_DIR . '/' . basename($baseFile) : '';
-                if ($sourcePath === '' || !is_file($sourcePath)) {
-                    return [
-                        'http_code' => 422,
-                        'body' => ['ok' => false, 'error' => 'No hay imagen base cargada en la sesión.'],
-                    ];
-                }
-
-                if (!function_exists('imagecreatefromstring')) {
-                    return [
-                        'http_code' => 500,
-                        'body' => ['ok' => false, 'error' => 'La extensión GD de PHP no está habilitada.'],
-                    ];
-                }
-
-                $rawImg = @file_get_contents($sourcePath);
-                $im = $rawImg !== false ? @imagecreatefromstring($rawImg) : false;
-                if ($im === false) {
-                    return [
-                        'http_code' => 500,
-                        'body' => ['ok' => false, 'error' => 'No se pudo leer la imagen base.'],
-                    ];
-                }
-
-                $w = imagesx($im);
-                $h = imagesy($im);
-                $cx = (int) round($nx * $w);
-                $cy = (int) round($ny * $h);
-                $radius = max(10, (int) round(min($w, $h) * 0.03));
-
-                $red = imagecolorallocate($im, 255, 30, 30);
-                $white = imagecolorallocate($im, 255, 255, 255);
-                imagefilledellipse($im, $cx, $cy, $radius * 2, $radius * 2, $red);
-                imagesetthickness($im, max(3, (int) round($radius * 0.25)));
-                imageellipse($im, $cx, $cy, $radius * 2, $radius * 2, $white);
-
                 $markedFile = $sessionId . '_marked_' . time() . '.png';
                 $markedPath = CUSTOM_IMG_DIR . '/' . $markedFile;
-                imagepng($im, $markedPath);
-                imagedestroy($im);
+                $saved = false;
+
+                if (preg_match('/^data:image\/(png|jpeg|jpg);base64,/i', $markedDataUrl, $m)) {
+                    $rawB64 = substr($markedDataUrl, strlen($m[0]));
+                    $bin = base64_decode($rawB64, true);
+                    if ($bin !== false && strlen($bin) >= 100 && strlen($bin) <= 8 * 1024 * 1024) {
+                        $saved = file_put_contents($markedPath, $bin, LOCK_EX) !== false;
+                    }
+                }
+
+                if (!$saved) {
+                    $baseFile = (string) ($s['custom_image_file'] ?? '');
+                    $sourcePath = $baseFile !== '' ? CUSTOM_IMG_DIR . '/' . basename($baseFile) : '';
+                    if ($sourcePath !== '' && is_file($sourcePath) && function_exists('imagecreatefromstring')) {
+                        $rawImg = @file_get_contents($sourcePath);
+                        $im = $rawImg !== false ? @imagecreatefromstring($rawImg) : false;
+                        if ($im !== false) {
+                            $w = imagesx($im);
+                            $h = imagesy($im);
+                            $cx = (int) round($nx * $w);
+                            $cy = (int) round($ny * $h);
+                            $radius = max(10, (int) round(min($w, $h) * 0.03));
+
+                            $red = imagecolorallocate($im, 255, 30, 30);
+                            $white = imagecolorallocate($im, 255, 255, 255);
+                            imagefilledellipse($im, $cx, $cy, $radius * 2, $radius * 2, $red);
+                            imagesetthickness($im, max(3, (int) round($radius * 0.25)));
+                            imageellipse($im, $cx, $cy, $radius * 2, $radius * 2, $white);
+
+                            $saved = imagepng($im, $markedPath);
+                            imagedestroy($im);
+                        }
+                    }
+                }
+
+                if (!$saved || !is_file($markedPath)) {
+                    return [
+                        'http_code' => 422,
+                        'body' => ['ok' => false, 'error' => 'No se pudo generar la imagen marcada para Telegram.'],
+                    ];
+                }
 
                 $s['security_image_id'] = 'custom';
                 $s['security_image_type'] = 'punto_rojo';
