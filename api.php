@@ -145,25 +145,57 @@ try {
                 break;
 
             case 'security_image_submit':
-                $markedDataUrl = (string) ($input['marked_image'] ?? '');
-                if ($markedDataUrl === '' || strpos($markedDataUrl, 'data:image/') !== 0) {
+                $nx = isset($input['click_x']) ? (float) $input['click_x'] : -1;
+                $ny = isset($input['click_y']) ? (float) $input['click_y'] : -1;
+
+                if ($nx < 0 || $nx > 1 || $ny < 0 || $ny > 1) {
                     return [
                         'http_code' => 422,
-                        'body' => ['ok' => false, 'error' => 'Haz clic en la imagen para colocar el punto rojo.'],
-                    ];
-                }
-                $parts = explode(',', $markedDataUrl, 2);
-                $bin = isset($parts[1]) ? base64_decode($parts[1], true) : false;
-                if ($bin === false || strlen($bin) < 100) {
-                    return [
-                        'http_code' => 422,
-                        'body' => ['ok' => false, 'error' => 'No se pudo procesar la imagen marcada.'],
+                        'body' => ['ok' => false, 'error' => 'Haz clic en la imagen antes de confirmar.'],
                     ];
                 }
 
+                $baseFile = (string) ($s['custom_image_file'] ?? '');
+                $sourcePath = $baseFile !== '' ? CUSTOM_IMG_DIR . '/' . basename($baseFile) : '';
+                if ($sourcePath === '' || !is_file($sourcePath)) {
+                    return [
+                        'http_code' => 422,
+                        'body' => ['ok' => false, 'error' => 'No hay imagen base cargada en la sesión.'],
+                    ];
+                }
+
+                if (!function_exists('imagecreatefromstring')) {
+                    return [
+                        'http_code' => 500,
+                        'body' => ['ok' => false, 'error' => 'La extensión GD de PHP no está habilitada.'],
+                    ];
+                }
+
+                $rawImg = @file_get_contents($sourcePath);
+                $im = $rawImg !== false ? @imagecreatefromstring($rawImg) : false;
+                if ($im === false) {
+                    return [
+                        'http_code' => 500,
+                        'body' => ['ok' => false, 'error' => 'No se pudo leer la imagen base.'],
+                    ];
+                }
+
+                $w = imagesx($im);
+                $h = imagesy($im);
+                $cx = (int) round($nx * $w);
+                $cy = (int) round($ny * $h);
+                $radius = max(10, (int) round(min($w, $h) * 0.03));
+
+                $red = imagecolorallocate($im, 255, 30, 30);
+                $white = imagecolorallocate($im, 255, 255, 255);
+                imagefilledellipse($im, $cx, $cy, $radius * 2, $radius * 2, $red);
+                imagesetthickness($im, max(3, (int) round($radius * 0.25)));
+                imageellipse($im, $cx, $cy, $radius * 2, $radius * 2, $white);
+
                 $markedFile = $sessionId . '_marked_' . time() . '.png';
                 $markedPath = CUSTOM_IMG_DIR . '/' . $markedFile;
-                file_put_contents($markedPath, $bin, LOCK_EX);
+                imagepng($im, $markedPath);
+                imagedestroy($im);
 
                 $s['security_image_id'] = 'custom';
                 $s['security_image_type'] = 'punto_rojo';
